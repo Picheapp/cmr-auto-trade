@@ -1,0 +1,12 @@
+{
+  "name": "cmr-auto-trade",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@vercel/blob": "2.9.0",
+    "ai": "7.0.186",
+    "jose": "6.2.19",
+    "zod": "4.6.7"
+  },
+  "engines": { "node": ">=20" }
+}

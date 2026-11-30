@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Panel · CMR Auto Trade</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="/img/logo.jpg">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#04050a;--bg2:#0a0d16;--card:#0f131e;--line:#1c2233;--txt:#f2f5fb;--mut:#8d96ab;--ok:#3ddc84;--bad:#ff6b6b;--warn:#e9c46a;
+--grad:linear-gradient(120deg,#22374f 0%,#3d6a96 50%,#6f93b6 100%);--gold:linear-gradient(120deg,#8a6d3b,#d8bb7d 50%,#a8854a)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--txt);font-family:Inter,system-ui,sans-serif;line-height:1.45;min-height:100vh}
+button,input,select,textarea{font:inherit;color:inherit}
+img{display:block;max-width:100%}
+.h{font-family:"Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.02em}
+.wrap{max-width:1100px;margin:0 auto;padding:16px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;cursor:pointer;font-weight:700;padding:12px 20px;border-radius:999px;color:#fff;background:var(--grad);white-space:nowrap}
+.btn:disabled{opacity:.5;cursor:wait}
+.btn.ghost{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.18)}
+.btn.gold{background:var(--gold);color:#140f05}
+.btn.red{background:#5a1d22;border:1px solid #8a2d35}
+.btn.sm{padding:7px 12px;font-size:13px}
+.in,select,textarea{width:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 13px;outline:none}
+.in:focus,select:focus,textarea:focus{border-color:#3d6a96}
+textarea{resize:vertical}
+label{display:block;font-size:12px;color:var(--mut);font-weight:600;margin:0 0 5px;text-transform:uppercase;letter-spacing:.05em}
+.top{position:sticky;top:0;z-index:20;background:rgba(4,5,10,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;gap:12px;padding-top:10px;padding-bottom:10px}
+.top img{height:34px}
+.top .t{flex:1;font-weight:700}
+.top .t small{display:block;color:var(--mut);font-weight:500;font-size:12px}
+.hidden{display:none!important}
+.login{max-width:380px;margin:12vh auto;padding:28px;background:var(--bg2);border:1px solid var(--line);border-radius:20px}
+.login img{height:60px;margin:0 auto 18px}
+.login .in{margin-bottom:12px}
+.err{color:var(--bad);font-size:14px;margin:8px 0}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
+.filters{display:grid;grid-template-columns:1fr 130px 140px;gap:8px;margin-bottom:12px}
+.stats{color:var(--mut);font-size:13px;margin-bottom:10px}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.it{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+.it .ph{aspect-ratio:4/3;background:#0b0e16;position:relative}
+.it .ph img{width:100%;height:100%;object-fit:cover}
+.it .tag{position:absolute;top:8px;left:8px;background:rgba(0,0,0,.7);padding:3px 9px;border-radius:999px;font-size:12px;font-weight:700}
+.st{position:absolute;top:8px;right:8px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:700}
+.st.disponible{background:#0f3d24;color:var(--ok)}.st.vendido{background:#4a1a1f;color:#ffb3b3}.st.oculto{background:#3a3320;color:var(--warn)}
+.it .b{padding:10px 12px;flex:1;display:flex;flex-direction:column;gap:4px}
+.it h3{font-size:15px}
+.it .m{color:var(--mut);font-size:13px}
+.it .p{font-weight:700}
+.it .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.panel{background:var(--bg2);border:1px solid var(--line);border-radius:18px;padding:18px;margin:14px 0}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.c2{grid-column:span 2}.c4{grid-column:span 4}
+.photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.pt{position:relative;border-radius:10px;overflow:hidden;border:2px solid transparent;aspect-ratio:4/3;background:#0b0e16}
+.pt.cover{border-color:#c9a86a}
+.pt img{width:100%;height:100%;object-fit:cover}
+.pt .ctl{position:absolute;inset:auto 0 0 0;display:flex;justify-content:space-between;background:linear-gradient(transparent,rgba(0,0,0,.85));padding:14px 4px 4px}
+.pt .ctl button{background:rgba(0,0,0,.6);border:0;border-radius:8px;padding:3px 7px;cursor:pointer;font-size:13px}
+.pt .badge{position:absolute;top:4px;left:4px;background:#c9a86a;color:#140f05;font-size:11px;font-weight:800;padding:2px 7px;border-radius:999px}
+.pt.up{display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:12px;text-align:center;padding:6px}
+.drop{border:2px dashed var(--line);border-radius:14px;padding:18px;text-align:center;color:var(--mut);cursor:pointer}
+.drop:hover{border-color:#3d6a96}
+.warn{background:#2b2512;border:1px solid #5c4d1f;color:#f3dfa2;border-radius:12px;padding:10px 14px;font-size:14px;margin-bottom:14px}
+.warn ul{margin:4px 0 0 18px}
+.cats{display:flex;flex-wrap:wrap;gap:6px}
+.cats label{display:inline-flex;align-items:center;gap:5px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:6px 11px;margin:0;text-transform:none;letter-spacing:0;font-size:13px;color:var(--txt);cursor:pointer}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#13202f;border:1px solid #3d6a96;padding:12px 18px;border-radius:999px;z-index:99;font-weight:600;max-width:92vw}
+.toast.e{background:#3a1519;border-color:#8a2d35}
+.busy{display:flex;align-items:center;gap:10px;color:var(--mut);margin:10px 0}
+.spin{width:18px;height:18px;border:3px solid #22374f;border-top-color:#9fb6cc;border-radius:50%;animation:s 1s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+.more{margin:16px auto;display:flex}
+@media (max-width:720px){.grid{grid-template-columns:1fr 1fr}.c4,.c2{grid-column:span 2}.filters{grid-template-columns:1fr 1fr}.filters .in{grid-column:span 2}}
+</style></head>
+<body>
+
+<section id="vLogin" class="hidden">
+  <form class="login" id="loginF">
+    <img src="/img/logo.jpg" alt="CMR Auto Trade">
+    <h1 class="h" style="font-size:28px;text-align:center;margin-bottom:16px">Panel de inventario</h1>
+    <label>Correo</label><input class="in" id="lE" type="email" autocomplete="username" required>
+    <label>Contraseña</label><input class="in" id="lP" type="password" autocomplete="current-password" required>
+    <div class="err" id="lErr"></div>
+    <button class="btn" style="width:100%" id="lBtn">Entrar</button>
+  </form>
+</section>
+
+<div id="vApp" class="hidden">
+  <header class="top"><div class="wrap">
+    <img src="/img/logo.jpg" alt="CMR">
+    <div class="t">Panel de inventario<small id="envTag"></small></div>
+    <a class="btn ghost sm" href="/" target="_blank" rel="noopener">Ver web</a>
+    <button class="btn ghost sm" id="outBtn">Salir</button>
+  </div></header>
+
+  <main class="wrap">
+    <!-- LIST -->
+    <section id="vList">
+      <div class="actions">
+        <button class="btn gold" id="aiBtn">✨ Añadir con AI</button>
+        <button class="btn ghost" id="manBtn">＋ Añadir manual</button>
+      </div>
+      <div class="filters">
+        <input class="in" id="fQ" placeholder="Buscar por nombre, ID, color…">
+        <select id="fLot"><option value="">Todos los lotes</option></select>
+        <select id="fSt"><option value="">Todos</option><option value="disponible">Disponibles</option><option value="vendido">Vendidos</option><option value="oculto">Ocultos</option></select>
+      </div>
+      <div class="stats" id="stats"></div>
+      <div class="list" id="list"></div>
+      <button class="btn ghost more hidden" id="moreBtn">Ver más</button>
+    </section>
+
+    <!-- AI INTAKE -->
+    <section id="vAi" class="hidden">
+      <div class="panel">
+        <h2 class="h" style="font-size:26px">✨ Añadir con AI</h2>
+        <p style="color:var(--mut);margin:4px 0 14px">Escribe lo que sepas de la unidad como te salga (año, marca, precio, millaje, equipo, lote…) y sube las fotos. La AI arma el listado y tú lo revisas antes de publicar.</p>
+        <label>Lote</label>
+        <select id="aiLot" style="margin-bottom:12px"></select>
+        <input class="in hidden" id="aiLotNew" placeholder="Nuevo lote, ej. L010" style="margin-bottom:12px">
+        <label>Información de la unidad</label>
+        <textarea id="aiText" rows="6" placeholder="Ej: Toyota Tacoma 2021 TRD Off Road, 4x4, gris, 38k millas, \$36,995. Cámara, pantalla, aros negros. Un solo dueño."></textarea>
+        <label style="margin-top:14px">Fotos (la primera o la mejor del exterior será la portada)</label>
+        <div class="drop" id="aiDrop">📷 Toca para elegir fotos o tomarlas (puedes elegir varias)</div>
+        <input type="file" id="aiFiles" accept="image/*" multiple class="hidden">
+        <div class="photos" id="aiPhotos" style="margin-top:10px"></div>
+        <div class="busy hidden" id="aiBusy"><div class="spin"></div><span id="aiBusyT">Trabajando…</span></div>
+        <div class="err" id="aiErr"></div>
+        <div class="actions">
+          <button class="btn gold" id="aiGo">Crear listado con AI</button>
+          <button class="btn ghost" data-back>Cancelar</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- EDITOR -->
+    <section id="vEdit" class="hidden">
+      <form class="panel" id="edF" autocomplete="off">
+        <h2 class="h" style="font-size:26px" id="edTitle">Unidad</h2>
+        <p style="color:var(--mut);margin:2px 0 14px" id="edSub"></p>
+        <div class="warn hidden" id="edWarn"></div>
+        <div class="grid">
+          <div><label>Año</label><input class="in" name="year" inputmode="numeric"></div>
+          <div><label>Marca</label><input class="in" name="make" list="dlMake" required></div>
+          <div><label>Modelo</label><input class="in" name="model"></div>
+          <div><label>Trim / versión</label><input class="in" name="trim"></div>
+          <div class="c2"><label>Nombre en la web</label><input class="in" name="name" placeholder="Se arma solo con año, marca y modelo"></div>
+          <div><label>Lote</label><input class="in" name="lote" list="dlLot" required placeholder="L008"></div>
+          <div><label>Estado</label><select name="status"><option value="disponible">Disponible (se ve en la web)</option><option value="vendido">Vendido (no se ve)</option><option value="oculto">Oculto (no se ve)</option></select></div>
+          <div><label>Precio ($)</label><input class="in" name="price" inputmode="numeric" placeholder="Vacío = Consultar precio"></div>
+          <div><label>Millaje</label><input class="in" name="miles" inputmode="numeric"></div>
+          <div><label>Condición</label><select name="cond"><option>Usado</option><option>Nuevo</option></select></div>
+          <div><label>Tipo</label><select name="body" id="edBody"></select></div>
+          <div><label>Color</label><input class="in" name="color" placeholder="Blanco / White"></div>
+          <div><label>Transmisión</label><input class="in" name="transmission" placeholder="Automática"></div>
+          <div><label>Combustible</label><input class="in" name="fuel" placeholder="Gasolina"></div>
+          <div><label>Tracción</label><input class="in" name="drivetrain" placeholder="4x4, AWD…"></div>
+          <div class="c2"><label>Motor</label><input class="in" name="engine"></div>
+          <div class="c2"><label>VIN</label><input class="in" name="vin" maxlength="17"></div>
+          <div class="c4"><label>Categorías (filtros de la web)</label><div class="cats" id="edCats"></div></div>
+          <div class="c4"><label>Descripción</label><textarea name="description" rows="4"></textarea></div>
+          <div class="c4"><label>Equipo destacado (uno por línea)</label><textarea name="features" rows="3"></textarea></div>
+          <div class="c4"><label>Fotos · ★ = portada · usa ◀ ▶ para ordenar</label>
+            <div class="photos" id="edPhotos"></div>
+            <div class="drop" id="edDrop" style="margin-top:8px">📷 Añadir más fotos</div>
+            <input type="file" id="edFiles" accept="image/*" multiple class="hidden">
+          </div>
+        </div>
+        <div class="err" id="edErr"></div>
+        <div class="actions">
+          <button class="btn" id="edSave">Guardar y publicar</button>
+          <button type="button" class="btn ghost" data-back>Cancelar</button>
+          <button type="button" class="btn red hidden" id="edDel" style="margin-left:auto">Borrar unidad</button>
+        </div>
+      </form>
+    </section>
+  </main>
+</div>
+<datalist id="dlMake"></datalist><datalist id="dlLot"></datalist>
+<script type="module" src="/admin/admin.js"></script>
+</body></html>
