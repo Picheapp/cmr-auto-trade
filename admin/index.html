@@ -90,6 +90,7 @@ label{display:block;font-size:12px;color:var(--mut);font-weight:600;margin:0 0 5
   <header class="top"><div class="wrap">
     <img src="/img/logo.jpg" alt="CMR">
     <div class="t">Panel de inventario<small id="envTag"></small></div>
+    <button class="btn ghost sm hidden" id="usrBtn">👤 Usuarios</button>
     <a class="btn ghost sm" href="/" target="_blank" rel="noopener">Ver web</a>
     <button class="btn ghost sm" id="outBtn">Salir</button>
   </div></header>
@@ -131,6 +132,22 @@ label{display:block;font-size:12px;color:var(--mut);font-weight:600;margin:0 0 5
           <button class="btn gold" id="aiGo">Crear listado con AI</button>
           <button class="btn ghost" data-back>Cancelar</button>
         </div>
+      </div>
+    </section>
+
+    <!-- USERS (owner only) -->
+    <section id="vUsers" class="hidden">
+      <div class="panel">
+        <h2 class="h" style="font-size:26px">👤 Usuarios del panel</h2>
+        <p style="color:var(--mut);margin:4px 0 14px">Crea un acceso para cada persona que va a subir carros. Pueden añadir, editar y borrar unidades, pero no manejar usuarios.</p>
+        <div id="usrList" style="margin-bottom:16px"></div>
+        <form id="usrF" class="grid" autocomplete="off">
+          <div><label>Nombre</label><input class="in" name="name" placeholder="Ej. Carlos"></div>
+          <div><label>Correo</label><input class="in" name="email" type="email" required></div>
+          <div class="c2"><label>Contraseña (mín. 8)</label><div style="display:flex;gap:6px"><input class="in" name="password" id="usrPw" type="text" minlength="8" required autocomplete="new-password"><button type="button" class="btn ghost sm" id="usrGen">Generar</button></div></div>
+          <div class="c4"><div class="err" id="usrErr"></div><div class="actions"><button class="btn" id="usrSave">Crear acceso</button><button type="button" class="btn ghost" data-back>Volver</button></div>
+          <p style="color:var(--mut);font-size:13px">Si el correo ya existe, se le cambia la contraseña y su sesión anterior se cierra.</p></div>
+        </form>
       </div>
     </section>
 

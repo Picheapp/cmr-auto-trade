@@ -28,13 +28,14 @@ function toast(msg, err) {
 
 // ---------- views ----------
 function view(id) {
-  ['vList', 'vAi', 'vEdit'].forEach((v) => $('#' + v).classList.toggle('hidden', v !== id));
+  ['vList', 'vAi', 'vEdit', 'vUsers'].forEach((v) => $('#' + v).classList.toggle('hidden', v !== id));
   window.scrollTo(0, 0);
 }
 function showLogin() { $('#vApp').classList.add('hidden'); $('#vLogin').classList.remove('hidden'); }
 async function showApp() {
   $('#vLogin').classList.add('hidden'); $('#vApp').classList.remove('hidden');
   CFG = await api('/api/admin/config');
+  $('#usrBtn').classList.toggle('hidden', CFG.role !== 'owner');
   $('#envTag').textContent = (CFG.env === 'production' ? '' : 'Versión de prueba · ') + CFG.email;
   $('#edBody').innerHTML = CFG.bodies.map((b) => `<option>${esc(b)}</option>`).join('');
   $('#edCats').innerHTML = CFG.cats.map((c) => `<label><input type="checkbox" value="${c}"> ${CAT_L[c] || c}</label>`).join('');
@@ -249,6 +250,30 @@ $('#edF').onsubmit = async (e) => {
     await load(); view('vList');
   } catch (er) { $('#edErr').textContent = er.message; }
   finally { $('#edSave').disabled = false; }
+};
+
+// ---------- users (owner) ----------
+async function loadUsers() {
+  const d = await api('/api/admin/users');
+  $('#usrList').innerHTML = `<div class="m" style="color:var(--mut);font-size:14px;margin-bottom:6px">Dueño: ${esc(d.ownerEmail)}</div>` +
+    (d.users.length ? d.users.map((u) => `<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)"><div style="flex:1"><b>${esc(u.name || u.email)}</b><div style="color:var(--mut);font-size:13px">${esc(u.email)}</div></div><button class="btn red sm" data-du="${esc(u.email)}">Quitar acceso</button></div>`).join('')
+      : '<p style="color:var(--mut)">Todavía no hay otros usuarios.</p>');
+}
+$('#usrBtn').onclick = async () => { $('#usrF').reset(); $('#usrErr').textContent = ''; view('vUsers'); try { await loadUsers(); } catch (e) { toast(e.message, 1); } };
+$('#usrGen').onclick = () => {
+  const a = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = crypto.getRandomValues(new Uint32Array(12));
+  $('#usrPw').value = [...r].map((x) => a[x % a.length]).join('');
+};
+$('#usrF').onsubmit = async (e) => {
+  e.preventDefault(); $('#usrErr').textContent = ''; $('#usrSave').disabled = true;
+  const f = e.target;
+  try { const d = await api('/api/admin/users', { method: 'POST', body: { name: f.elements.name.value, email: f.elements.email.value, password: f.elements.password.value } }); toast(d.updated ? 'Contraseña cambiada' : 'Acceso creado ✅'); f.elements.password.value = ''; await loadUsers(); }
+  catch (er) { $('#usrErr').textContent = er.message; }
+  finally { $('#usrSave').disabled = false; }
+};
+$('#usrList').onclick = async (e) => {
+  const em = e.target.dataset.du; if (!em || !confirm(`¿Quitar el acceso de ${em}?`)) return;
+  try { await api('/api/admin/users?email=' + encodeURIComponent(em), { method: 'DELETE' }); toast('Acceso quitado'); await loadUsers(); } catch (er) { toast(er.message, 1); }
 };
 
 // ---------- boot ----------

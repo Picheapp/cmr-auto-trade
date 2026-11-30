@@ -1,7 +1,7 @@
 // Shared helpers for the CMR admin API: storage (Vercel Blob), auth (JWT cookie) and listing validation.
-import { get, put, list, del, BlobPreconditionFailedError } from '@vercel/blob';
+import { get, head, put, list, del, BlobPreconditionFailedError, BlobNotFoundError } from '@vercel/blob';
 import { SignJWT, jwtVerify } from 'jose';
-import { timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual, scryptSync, randomBytes } from 'node:crypto';
 import seed from '../data/seed.json' with { type: 'json' };
 
 // Preview and production keep separate inventories so tests never touch the live site.
@@ -21,10 +21,14 @@ export const bad = (msg, status = 400) => json({ error: msg }, status);
 
 // ---------- storage ----------
 export async function readInventory() {
+  // head() gives the etag in the format put({ ifMatch }) expects; get() reads the newest content from origin.
+  let meta = null;
+  try { meta = await head(INV_PATH); } catch (e) { if (!(e instanceof BlobNotFoundError)) throw e; }
+  if (!meta) return { items: structuredClone(seed.items), etag: null, updatedAt: null, source: 'seed' };
   const r = await get(INV_PATH, { access: 'public', useCache: false });
-  if (!r || r.statusCode !== 200) return { items: structuredClone(seed.items), etag: null, updatedAt: null, source: 'seed' };
+  if (!r || r.statusCode !== 200) throw new Error('No se pudo leer el inventario');
   const data = await new Response(r.stream).json();
-  return { items: data.items || [], etag: r.blob.etag, updatedAt: data.updatedAt || null, source: 'blob' };
+  return { items: data.items || [], etag: meta.etag, updatedAt: data.updatedAt || null, source: 'blob' };
 }
 
 async function writeInventory(items, etag) {
@@ -80,14 +84,41 @@ const eq = (a, b) => {
   return x.length === y.length && timingSafeEqual(x, y);
 };
 
-export function checkCredentials(email, password) {
+// Owner = ADMIN_EMAIL / ADMIN_PASSWORD (env). Extra users (e.g. the dealer) live in Blob, passwords hashed with scrypt.
+const USERS_PATH = `${ROOT}/users.json`;
+export async function readUsers() {
+  let meta = null;
+  try { meta = await head(USERS_PATH); } catch (e) { if (!(e instanceof BlobNotFoundError)) throw e; }
+  if (!meta) return { users: [], etag: null };
+  const r = await get(USERS_PATH, { access: 'public', useCache: false });
+  const data = r && r.statusCode === 200 ? await new Response(r.stream).json() : { users: [] };
+  return { users: data.users || [], etag: meta.etag };
+}
+export async function writeUsers(users, etag) {
+  const opts = { access: 'public', contentType: 'application/json', addRandomSuffix: false, cacheControlMaxAge: 60 };
+  if (etag) opts.ifMatch = etag; else opts.allowOverwrite = true;
+  await put(USERS_PATH, JSON.stringify({ users }), opts);
+}
+export function hashPassword(pw) {
+  const salt = randomBytes(16).toString('hex');
+  return { salt, hash: scryptSync(String(pw), salt, 64).toString('hex') };
+}
+const checkHash = (pw, u) => eq(scryptSync(String(pw), u.salt, 64).toString('hex'), u.hash);
+export const normEmail = (e) => String(e || '').trim().toLowerCase();
+
+// Returns { email, role } or null.
+export async function checkCredentials(email, password) {
+  const em = normEmail(email);
   const E = process.env.ADMIN_EMAIL, P = process.env.ADMIN_PASSWORD;
-  if (!E || !P) return false;
-  return eq(String(email || '').trim().toLowerCase(), E.trim().toLowerCase()) & eq(password || '', P) ? true : false;
+  if (E && P && eq(em, normEmail(E)) && eq(password || '', P)) return { email: em, role: 'owner' };
+  const { users } = await readUsers();
+  const u = users.find((x) => x.email === em);
+  if (u && password && checkHash(password, u)) return { email: em, role: 'editor', ver: u.ver || 1 };
+  return null;
 }
 
-export async function sessionCookie(email) {
-  const token = await new SignJWT({ sub: email, role: 'admin' }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('7d').sign(secret());
+export async function sessionCookie({ email, role, ver }) {
+  const token = await new SignJWT({ sub: email, role, ver: ver || 1 }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('7d').sign(secret());
   return `${COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${7 * 86400}`;
 }
 export const clearCookie = () => `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
@@ -98,7 +129,12 @@ export async function getAdmin(request) {
   if (!m) return null;
   try {
     const { payload } = await jwtVerify(m[1], secret());
-    return payload.role === 'admin' ? payload : null;
+    if (payload.role === 'owner') return payload;
+    if (payload.role !== 'editor') return null;
+    // Editors lose access as soon as they are removed or their password is reset.
+    const { users } = await readUsers();
+    const u = users.find((x) => x.email === payload.sub);
+    return u && (u.ver || 1) === payload.ver ? payload : null;
   } catch { return null; }
 }
 

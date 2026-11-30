@@ -75,7 +75,8 @@ export async function POST(request) {
     return json({ draft: output, model: MODEL });
   } catch (e) {
     console.error('ai error', e);
-    const msg = /credit|quota|payment|insufficient|402/i.test(String(e?.message)) ? 'La AI no tiene créditos disponibles ahora. Puedes llenar el formulario manual.' : 'La AI no pudo analizar esta unidad. Intenta de nuevo o llénalo manual.';
-    return bad(msg, 502);
+    const m = String(e?.message);
+    const msg = /credit card|customer_verification/i.test(m) ? 'La AI todavía no está activada en la cuenta de Vercel. Por ahora llena el formulario manual.' : /credit|quota|payment|insufficient|402/i.test(m) ? 'La AI no tiene créditos disponibles ahora. Puedes llenar el formulario manual.' : 'La AI no pudo analizar esta unidad. Intenta de nuevo o llénalo manual.';
+    return json({ error: msg, detail: String(e?.message || e).slice(0, 300) }, 502);
   }
 }
