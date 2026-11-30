@@ -1,5 +1,5 @@
 // Shared helpers for the CMR admin API: storage (Vercel Blob), auth (JWT cookie) and listing validation.
-import { get, head, put, list, del, BlobPreconditionFailedError, BlobNotFoundError } from '@vercel/blob';
+import { put, list, del } from '@vercel/blob';
 import { SignJWT, jwtVerify } from 'jose';
 import { timingSafeEqual, scryptSync, randomBytes } from 'node:crypto';
 import seed from '../data/seed.json' with { type: 'json' };
@@ -7,7 +7,7 @@ import seed from '../data/seed.json' with { type: 'json' };
 // Preview and production keep separate inventories so tests never touch the live site.
 export const ENV = process.env.VERCEL_ENV === 'production' ? 'production' : 'preview';
 const ROOT = `cmr/${ENV}`;
-const INV_PATH = `${ROOT}/inventory.json`;
+const INV_PREFIX = `${ROOT}/inventory/`;
 export const PHOTO_PREFIX = `${ROOT}/photos/`;
 
 export const BODIES = ['SUV', 'Pickup', 'Sedán', 'Deportivo', 'Hatchback', 'Minivan', 'Comercial', 'Coupé', 'Convertible', 'Van'];
@@ -20,46 +20,54 @@ export const json = (data, status = 200, headers = {}) =>
 export const bad = (msg, status = 400) => json({ error: msg }, status);
 
 // ---------- storage ----------
-export async function readInventory() {
-  // head() gives the etag in the format put({ ifMatch }) expects; get() reads the newest content from origin.
-  let meta = null;
-  try { meta = await head(INV_PATH); } catch (e) { if (!(e instanceof BlobNotFoundError)) throw e; }
-  if (!meta) return { items: structuredClone(seed.items), etag: null, updatedAt: null, source: 'seed' };
-  const r = await get(INV_PATH, { access: 'public', useCache: false });
-  if (!r || r.statusCode !== 200) throw new Error('No se pudo leer el inventario');
-  const data = await new Response(r.stream).json();
-  return { items: data.items || [], etag: meta.etag, updatedAt: data.updatedAt || null, source: 'blob' };
+// Public Blob files are cached by the CDN, so documents are never overwritten: every save is a new
+// timestamped file (which doubles as a backup) and readers take the newest one from list().
+class Conflict extends Error {}
+const KEEP = 30;
+async function versions(prefix) {
+  const { blobs } = await list({ prefix, limit: 1000 });
+  return blobs.sort((a, b) => (a.pathname < b.pathname ? 1 : -1));
+}
+async function readDoc(prefix) {
+  const all = await versions(prefix);
+  if (!all.length) return { data: null, version: null };
+  const r = await fetch(all[0].url);
+  if (!r.ok) throw new Error('No se pudo leer ' + prefix);
+  return { data: await r.json(), version: all[0].pathname };
+}
+async function writeDoc(prefix, data, version) {
+  const p = await put(`${prefix}${Date.now()}.json`, JSON.stringify(data), { access: 'public', contentType: 'application/json', addRandomSuffix: true });
+  const all = await versions(prefix);
+  // Someone else saved after we read: drop ours and let the caller retry on fresh data.
+  if (all.some((b) => b.pathname !== p.pathname && (!version || b.pathname > version))) {
+    await del(p.url).catch(() => {});
+    throw new Conflict();
+  }
+  const old = all.slice(KEEP);
+  if (old.length) await del(old.map((b) => b.url)).catch((e) => console.error('prune failed', e));
+}
+async function withRetry(fn) {
+  for (let i = 0; ; i++) {
+    try { return await fn(); }
+    catch (e) { if (!(e instanceof Conflict) || i >= 3) throw e; await new Promise((r) => setTimeout(r, 150 + Math.random() * 400)); }
+  }
 }
 
-async function writeInventory(items, etag) {
-  const updatedAt = new Date().toISOString();
-  const body = JSON.stringify({ items, updatedAt });
-  const opts = { access: 'public', contentType: 'application/json', addRandomSuffix: false, cacheControlMaxAge: 60 };
-  if (etag) opts.ifMatch = etag; else opts.allowOverwrite = true;
-  await put(INV_PATH, body, opts);
-  // Keep a dated backup of every save (last 30) so a mistake can be undone.
-  try {
-    await put(`${ROOT}/backups/${updatedAt.replace(/[:.]/g, '-')}.json`, body, { access: 'public', contentType: 'application/json', addRandomSuffix: true });
-    const { blobs } = await list({ prefix: `${ROOT}/backups/`, limit: 1000 });
-    const old = blobs.sort((a, b) => new Date(b.uploadedAt) - new Date(a.uploadedAt)).slice(30);
-    if (old.length) await del(old.map((b) => b.url));
-  } catch (e) { console.error('backup failed', e); }
-  return updatedAt;
+export async function readInventory() {
+  const { data, version } = await readDoc(INV_PREFIX);
+  if (!data) return { items: structuredClone(seed.items), version: null, updatedAt: null, source: 'seed' };
+  return { items: data.items || [], version, updatedAt: data.updatedAt || null, source: 'blob' };
 }
 
 // Read-modify-write with optimistic locking; retries if two saves collide.
-export async function mutate(fn) {
-  for (let attempt = 0; attempt < 3; attempt++) {
+export function mutate(fn) {
+  return withRetry(async () => {
     const inv = await readInventory();
     const result = await fn(inv.items);
-    try {
-      const updatedAt = await writeInventory(inv.items, inv.etag);
-      return { ...result, updatedAt };
-    } catch (e) {
-      if (e instanceof BlobPreconditionFailedError && attempt < 2) continue;
-      throw e;
-    }
-  }
+    const updatedAt = new Date().toISOString();
+    await writeDoc(INV_PREFIX, { items: inv.items, updatedAt }, inv.version);
+    return { ...result, updatedAt };
+  });
 }
 
 export const isOwnBlobUrl = (u) => {
@@ -85,20 +93,17 @@ const eq = (a, b) => {
 };
 
 // Owner = ADMIN_EMAIL / ADMIN_PASSWORD (env). Extra users (e.g. the dealer) live in Blob, passwords hashed with scrypt.
-const USERS_PATH = `${ROOT}/users.json`;
+const USERS_PREFIX = `${ROOT}/users/`;
 export async function readUsers() {
-  let meta = null;
-  try { meta = await head(USERS_PATH); } catch (e) { if (!(e instanceof BlobNotFoundError)) throw e; }
-  if (!meta) return { users: [], etag: null };
-  const r = await get(USERS_PATH, { access: 'public', useCache: false });
-  const data = r && r.statusCode === 200 ? await new Response(r.stream).json() : { users: [] };
-  return { users: data.users || [], etag: meta.etag };
+  const { data, version } = await readDoc(USERS_PREFIX);
+  return { users: data?.users || [], version };
 }
-export async function writeUsers(users, etag) {
-  const opts = { access: 'public', contentType: 'application/json', addRandomSuffix: false, cacheControlMaxAge: 60 };
-  if (etag) opts.ifMatch = etag; else opts.allowOverwrite = true;
-  await put(USERS_PATH, JSON.stringify({ users }), opts);
-}
+export const changeUsers = (fn) => withRetry(async () => {
+  const { users, version } = await readUsers();
+  const out = await fn(users);
+  await writeDoc(USERS_PREFIX, { users: out.users }, version);
+  return out;
+});
 export function hashPassword(pw) {
   const salt = randomBytes(16).toString('hex');
   return { salt, hash: scryptSync(String(pw), salt, 64).toString('hex') };
