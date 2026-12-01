@@ -1,5 +1,5 @@
 // TEMPORARY self-test (branch dashboard-selftest only, deleted after testing).
-import { put } from '@vercel/blob';
+import { put, list, del } from '@vercel/blob';
 import { sessionCookie, PHOTO_PREFIX } from './_lib.js';
 import * as L from './admin/listings.js';
 export async function GET(request) {
@@ -7,6 +7,12 @@ export async function GET(request) {
   if (u.searchParams.get('k') !== '4039237a2c3c187ffd3e0e46f1d86dbc') return new Response('no', { status: 404 });
   const set = await sessionCookie({ email: 'demo@cmrautotrade.com', role: 'owner' });
   if (u.searchParams.get('login')) return new Response(null, { status: 302, headers: { location: '/admin/', 'set-cookie': set } });
+  if (u.searchParams.get('clean')) {
+    const { blobs } = await list({ prefix: 'cmr/preview/', limit: 1000 });
+    const kill = blobs.filter(b => b.pathname === 'cmr/preview/inventory.json' || b.pathname.startsWith('cmr/preview/backups/') || (b.pathname.startsWith('cmr/preview/photos/') && b.pathname.includes('selftest')));
+    if (kill.length) await del(kill.map(b => b.url));
+    return new Response(JSON.stringify({ deleted: kill.map(b => b.pathname), left: blobs.filter(b => !kill.includes(b)).map(b => b.pathname) }, null, 1), { headers: { 'content-type': 'application/json' } });
+  }
   const out = {};
   try {
     const H = { cookie: set.split(';')[0], 'content-type': 'application/json' };
